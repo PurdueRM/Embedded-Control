@@ -34,7 +34,7 @@ typedef struct {
 } UART_Message_t;
 
 typedef struct {
-    uint8_t data[18];
+    uint8_t data[25];
 } __attribute__((aligned(32))) UART_Packet_t;
 
 typedef struct _UART_Instance

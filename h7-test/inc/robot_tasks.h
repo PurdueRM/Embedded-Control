@@ -16,6 +16,9 @@
 #include "buzzer.h"
 #include "led.h"
 #include "remote.h"
+
+#include "flysky_controller.h"
+
 #include "bsp_can.h"
 
 extern void IMU_Task(void const *pvParameters);
@@ -117,12 +120,13 @@ void Robot_Tasks_Start()
     };
     remote_task_handle = osThreadNew(Robot_Tasks_Remote, NULL, &remote_task_attr);
 
-    const osThreadAttr_t referee_task_attr = {
-        .name = "referee_task",
-        .priority = osPriorityHigh,
-        .stack_size = 512
-    };
-    referee_task_handle = osThreadNew(Robot_Tasks_Remote, NULL, &referee_task_attr);
+    // Referee_System_Init() is disabled; do not start its task until it is initialized.
+    // const osThreadAttr_t referee_task_attr = {
+    //     .name = "referee_task",
+    //     .priority = osPriorityHigh,
+    //     .stack_size = 512
+    // };
+    // referee_task_handle = osThreadNew(Robot_Tasks_Referee, NULL, &referee_task_attr);
 
     const osThreadAttr_t can_rx_task_attr = {
         .name = "can_rx_task",
@@ -226,10 +230,10 @@ void Robot_Tasks_Remote(void *argument) {
     portTickType xLastWakeTime;
     xLastWakeTime = xTaskGetTickCount();
     const TickType_t TimeIncrement = pdMS_TO_TICKS(1);
-    UART_Register(&uart5_instance, &huart5, (uint8_t*) uart5_rx_buffers, 18);
+    UART_Register(&uart5_instance, &huart5, (uint8_t*) uart5_rx_buffers, 25);
     while (1)
     {
-        Remote_Buffer_Process(); // TODO: Change this to one in robot.c
+        Controller_Buffer_Process(); // TODO: Change this to one in robot.c
         vTaskDelayUntil(&xLastWakeTime, TimeIncrement);
 
     }
@@ -239,7 +243,7 @@ void Robot_Tasks_Referee(void *argument) {
     portTickType xLastWakeTime;
     xLastWakeTime = xTaskGetTickCount();
     const TickType_t TimeIncrement = pdMS_TO_TICKS(1);
-    UART_Register(&uart5_instance, &huart5, (uint8_t*) uart5_rx_buffers, 18);
+    UART_Register(&uart1_instance, &huart1, (uint8_t*) uart1_rx_buffers, 18);
     while (1)
     {
         // Add UI here

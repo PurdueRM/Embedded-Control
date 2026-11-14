@@ -5,6 +5,7 @@
 #include "gimbal_task.h"
 #include "launch_task.h"
 #include "remote.h"
+#include "flysky_controller.h"
 #include "gimbal_task.h"
 #include "imu_task.h"
 #include "referee_system.h"
@@ -49,7 +50,7 @@ void Handle_Starting_Up_State()
     Chassis_Task_Init();
     Gimbal_Task_Init();
     Launch_Task_Init();
-    Remote_Init(&huart3);
+    Controller_Init();
     // Referee_System_Init(&huart1);
     // Supercap_Init(&g_supercap);
 

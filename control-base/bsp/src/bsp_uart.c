@@ -94,7 +94,7 @@ uint8_t UART_Register(UART_Instance_t *uart_instance, UART_HandleTypeDef *huart,
     }
 
     // Create FreeRTOS tx semaphore and mutex
-    uart_instance->tx_complete_sem = xSemaphoreCreateBinary();
+    uart_instance->tx_complete_sem = xSemaphoreCreateBinary(); // <---------------------------- FAILS
     if (uart_instance->tx_complete_sem == NULL) {
         vQueueDelete(uart_instance->msg_queue);
         return false;
@@ -173,7 +173,7 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
     }
 
     // Create message
-    UART_Message_t msg;
+    UART_Message_t msg; // <------------------------------------------------------------------------ What?
     memcpy(msg.payload, instance->rx_buffers[finished_buffer_index], Size);
     msg.length = instance->rx_buffer_size;
 
