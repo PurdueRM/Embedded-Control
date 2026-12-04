@@ -56,7 +56,7 @@ void Gimbal_Task_Init(){
         .gear_ratio = 1.0f,
     };
 
-    g_yaw = DM_Motor_Init(&yaw_motor_config, DM_8009);
+    g_yaw = DM_Motor_Init(&yaw_motor_config, DM_10010);
     g_pitch = DM_Motor_Init(&pitch_motor_config, DM_4310);
     DM_Motor_Set_Control_Mode(g_pitch, DM_MOTOR_MIT);
     DM_Motor_Enable_Motor(g_pitch);

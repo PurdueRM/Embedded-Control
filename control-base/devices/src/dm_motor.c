@@ -124,16 +124,16 @@ void DM_Motor_Decode(CAN_Instance_t *motor_can_instance)
 
     float direction = data_frame->motor_reversal == CW_POS ? -1.0f : 1.0f;
     float ratio = data_frame->gear_ratio;
-    data_frame->pos_raw = uint_to_float(data_frame->pos_int, -P_MAX, P_MAX, 16);
-    float vel = uint_to_float(data_frame->vel_int, -V_MAX, V_MAX, 12);
+    data_frame->pos_raw = uint_to_float(data_frame->pos_int, -data_frame->p_max, data_frame->p_max, 16);
+    float vel = uint_to_float(data_frame->vel_int, -data_frame->v_max, data_frame->v_max, 12);
     data_frame->vel = direction * vel * ratio;
-    float torq = uint_to_float(data_frame->torq_int, -T_MAX, T_MAX, 12);
+    float torq = uint_to_float(data_frame->torq_int, -data_frame->t_max, data_frame->t_max, 12);
     
     data_frame->torq = direction * torq / ratio;
     data_frame->t_mos = (float)(data[6]);
     data_frame->t_rotor = (float)(data[7]);
 
-    float unwrapped = DM_Motor_Unwrap_Position(data_frame, data_frame->pos_raw, 2.0f * P_MAX);
+    float unwrapped = DM_Motor_Unwrap_Position(data_frame, data_frame->pos_raw, 2.0f * data_frame->p_max);
     data_frame->pos = direction * unwrapped * ratio + data_frame->pos_offset;
     __MAP_ANGLE_TO_UNIT_CIRCLE(data_frame->pos);
 }
@@ -227,8 +227,9 @@ static bool DM_Motor_Frame_Zero_Current_Protocol(DM_Motor_Handle_t *motor)
         return false;
     }
 
-    float p_max, v_max, t_max;
-    get_motor_constants(motor, &p_max, &v_max, &t_max);
+    const float p_max = motor->stats->p_max;
+    const float v_max = motor->stats->v_max;
+    const float t_max = motor->stats->t_max;
 
     motor->can_instance->tx_header->StdId = DM_Motor_Get_Control_ID(motor);
     motor->can_instance->tx_header->DLC = 8;
@@ -306,8 +307,9 @@ void DM_Motor_Ctrl_MIT(DM_Motor_Handle_t *motor, float target_pos, float target_
 
 void DM_Motor_Ctrl_MIT_PD(DM_Motor_Handle_t *motor, float target_pos, float target_vel, float torq, float kp, float kd)
 {
-    float p_max, v_max, t_max;
-    get_motor_constants(motor, &p_max, &v_max, &t_max);
+    const float p_max = motor->stats->p_max;
+    const float v_max = motor->stats->v_max;
+    const float t_max = motor->stats->t_max;
 
     uint16_t pos_temp, vel_temp, kp_temp, kd_temp, torq_temp;
     CAN_Instance_t *motor_can_instance = motor->can_instance;
@@ -371,7 +373,8 @@ DM_Motor_Handle_t *DM_Motor_Init(DM_Motor_Config_t *config, DM_Motor_Type_t moto
     motor->torq = 0.0f;
 
     DM_Motor_Set_MIT_PD(motor, config->kp, config->kd);
-    motor->stats = calloc(sizeof(DM_Motor_Stats_t), 1);
+    motor->stats = calloc(1, sizeof(*motor->stats));
+    get_motor_constants(motor, &motor->stats->p_max, &motor->stats->v_max, &motor->stats->t_max);
     motor->stats->pos_offset = config->pos_offset;
     motor->stats->gear_ratio = config->gear_ratio != 0 ? config->gear_ratio : 1.0f;
     motor->stats->motor_reversal = config->motor_reversal;
@@ -388,8 +391,8 @@ DM_Motor_Handle_t *DM_Motor_Init(DM_Motor_Config_t *config, DM_Motor_Type_t moto
 
 void DM_Motor_CtrlPosVel(DM_Motor_Handle_t *motor, float target_pos, float target_vel)
 {
-    float p_max, v_max, t_max;
-    get_motor_constants(motor, &p_max, &v_max, &t_max);
+    const float p_max = motor->stats->p_max;
+    const float v_max = motor->stats->v_max;
 
     uint8_t *data = motor->can_instance->tx_buffer;
     target_pos = (motor->stats->motor_reversal==CW_POS ? -1 : 1) * (target_pos - motor->stats->pos_offset) / motor->stats->gear_ratio;
@@ -413,8 +416,7 @@ void DM_Motor_CtrlPosVel(DM_Motor_Handle_t *motor, float target_pos, float targe
 
 void DM_Motor_CtrlVel(DM_Motor_Handle_t *motor, float target_vel)
 {
-    float p_max, v_max, t_max;
-    get_motor_constants(motor, &p_max, &v_max, &t_max);
+    const float v_max = motor->stats->v_max;
 
     CAN_Instance_t *motor_can_instance = motor->can_instance;
     uint8_t *data = motor_can_instance->tx_buffer;

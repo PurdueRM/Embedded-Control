@@ -74,6 +74,10 @@ typedef struct
     float vel;        // Robot velocity (rad/s), including reversal and gearing
     float torq;       // Ideal robot output torque (Nm), including reversal and gearing
     float gear_ratio; // Positive robot angle / motor-reported angle
+    // Positive CAN mapping limits in motor coordinates.
+    float p_max;
+    float v_max;
+    float t_max;
     uint16_t t_mos;
     uint16_t t_rotor;
     float prev_pos_raw;
