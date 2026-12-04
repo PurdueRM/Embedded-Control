@@ -63,23 +63,51 @@ static float DM_Motor_Unwrap_Position(DM_Motor_Stats_t* stats, float curr_pos, f
     return stats->pos_unwrapped;
 }
 
-static bool get_motor_constants(const DM_Motor_Handle_t *motor, float *p_max, float *v_max, float *t_max)
+static void get_motor_constants(const DM_Motor_Handle_t *motor, float *p_max, float *v_max, float *t_max)
 {
     switch(motor->motor_type){
         case DM_4340:
             *p_max = P_MAX_4340;
             *v_max = V_MAX_4340;
             *t_max = T_MAX_4340;
-            return true;
+            break;
+
+        case DM_8009:
+            *p_max = P_MAX_8009;
+            *v_max = V_MAX_8009;
+            *t_max = T_MAX_8009;
+            break;
+
+        case DM_10010:
+            *p_max = P_MAX_10010;
+            *v_max = V_MAX_10010;
+            *t_max = T_MAX_10010;
+            break;
 
         case DM_4310:
+
+        default:
             *p_max = P_MAX;
             *v_max = V_MAX;
             *t_max = T_MAX;
-            return true;
+            break;
+    }
+}
 
+static uint16_t DM_Motor_Get_Control_ID(
+    const DM_Motor_Handle_t *motor)
+{
+    switch (motor->control_mode)
+    {
+        case DM_MOTOR_POS_VEL:
+            return motor->tx_id + 0x100;
+
+        case DM_MOTOR_VEL:
+            return motor->tx_id + 0x200;
+
+        case DM_MOTOR_MIT:
         default:
-            return false;
+            return motor->tx_id;
     }
 }
 
@@ -150,16 +178,10 @@ void DM_Motor_Frame_Enable_Protocol(DM_Motor_Handle_t *motor)
     CAN_Instance_t *motor_can_instance = motor->can_instance;
     uint8_t *data = motor_can_instance->tx_buffer;
 
-    motor_can_instance->tx_header->StdId = motor->tx_id;
+    motor_can_instance->tx_header->StdId = DM_Motor_Get_Control_ID(motor);
     motor_can_instance->tx_header->DLC = 8;
 
-    data[0] = 0xFF;
-    data[1] = 0xFF;
-    data[2] = 0xFF;
-    data[3] = 0xFF;
-    data[4] = 0xFF;
-    data[5] = 0xFF;
-    data[6] = 0xFF;
+    memset(data, 0xFF, 7);
     data[7] = 0xFC;
 }
 
@@ -200,13 +222,15 @@ void DM_Motor_Frame_Disable_Protocol(DM_Motor_Handle_t *motor)
 
 static bool DM_Motor_Frame_Zero_Current_Protocol(DM_Motor_Handle_t *motor)
 {
-    float p_max, v_max, t_max;
-    if (!get_motor_constants(motor, &p_max, &v_max, &t_max))
+    if (motor->control_mode != DM_MOTOR_MIT)
     {
         return false;
     }
 
-    motor->can_instance->tx_header->StdId = motor->tx_id;
+    float p_max, v_max, t_max;
+    get_motor_constants(motor, &p_max, &v_max, &t_max);
+
+    motor->can_instance->tx_header->StdId = DM_Motor_Get_Control_ID(motor);
     motor->can_instance->tx_header->DLC = 8;
 
     uint8_t *data = motor->can_instance->tx_buffer;
@@ -283,10 +307,7 @@ void DM_Motor_Ctrl_MIT(DM_Motor_Handle_t *motor, float target_pos, float target_
 void DM_Motor_Ctrl_MIT_PD(DM_Motor_Handle_t *motor, float target_pos, float target_vel, float torq, float kp, float kd)
 {
     float p_max, v_max, t_max;
-    if (!get_motor_constants(motor, &p_max, &v_max, &t_max))
-    {
-        return;
-    }
+    get_motor_constants(motor, &p_max, &v_max, &t_max);
 
     uint16_t pos_temp, vel_temp, kp_temp, kd_temp, torq_temp;
     CAN_Instance_t *motor_can_instance = motor->can_instance;
@@ -368,10 +389,7 @@ DM_Motor_Handle_t *DM_Motor_Init(DM_Motor_Config_t *config, DM_Motor_Type_t moto
 void DM_Motor_CtrlPosVel(DM_Motor_Handle_t *motor, float target_pos, float target_vel)
 {
     float p_max, v_max, t_max;
-    if (!get_motor_constants(motor, &p_max, &v_max, &t_max))
-    {
-        return;
-    }
+    get_motor_constants(motor, &p_max, &v_max, &t_max);
 
     uint8_t *data = motor->can_instance->tx_buffer;
     target_pos = (motor->stats->motor_reversal==CW_POS ? -1 : 1) * (target_pos - motor->stats->pos_offset) / motor->stats->gear_ratio;
@@ -396,10 +414,7 @@ void DM_Motor_CtrlPosVel(DM_Motor_Handle_t *motor, float target_pos, float targe
 void DM_Motor_CtrlVel(DM_Motor_Handle_t *motor, float target_vel)
 {
     float p_max, v_max, t_max;
-    if (!get_motor_constants(motor, &p_max, &v_max, &t_max))
-    {
-        return;
-    }
+    get_motor_constants(motor, &p_max, &v_max, &t_max);
 
     CAN_Instance_t *motor_can_instance = motor->can_instance;
     uint8_t *data = motor_can_instance->tx_buffer;
@@ -485,7 +500,7 @@ void DM_Motor_Send()
             DM_Motor_Handle_t command = *motor;
             request.can_bus = motor->can_bus;
             request.tx_header = &header;
-            header.StdId = motor->tx_id;
+            header.StdId = DM_Motor_Get_Control_ID(motor);
             header.DLC = 8;
             header.IDE = CAN_ID_STD;
             header.RTR = CAN_RTR_DATA;
