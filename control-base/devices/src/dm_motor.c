@@ -1,5 +1,6 @@
 #include "dm_motor.h"
 #include "user_math.h"
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -62,6 +63,26 @@ static float DM_Motor_Unwrap_Position(DM_Motor_Stats_t* stats, float curr_pos, f
     return stats->pos_unwrapped;
 }
 
+static bool get_motor_constants(const DM_Motor_Handle_t *motor, float *p_max, float *v_max, float *t_max)
+{
+    switch(motor->motor_type){
+        case DM_4340:
+            *p_max = P_MAX_4340;
+            *v_max = V_MAX_4340;
+            *t_max = T_MAX_4340;
+            return true;
+
+        case DM_4310:
+            *p_max = P_MAX;
+            *v_max = V_MAX;
+            *t_max = T_MAX;
+            return true;
+
+        default:
+            return false;
+    }
+}
+
 void DM_Motor_Decode(CAN_Instance_t *motor_can_instance)
 {
     uint8_t *data = motor_can_instance->rx_buffer;
@@ -75,16 +96,16 @@ void DM_Motor_Decode(CAN_Instance_t *motor_can_instance)
 
     float direction = data_frame->motor_reversal == CW_POS ? -1.0f : 1.0f;
     float ratio = data_frame->gear_ratio;
-    data_frame->pos_raw = uint_to_float(data_frame->pos_int, P_MIN, P_MAX, 16);
-    float vel = uint_to_float(data_frame->vel_int, V_MIN, V_MAX, 12);
+    data_frame->pos_raw = uint_to_float(data_frame->pos_int, -P_MAX, P_MAX, 16);
+    float vel = uint_to_float(data_frame->vel_int, -V_MAX, V_MAX, 12);
     data_frame->vel = direction * vel * ratio;
-    float torq = uint_to_float(data_frame->torq_int, T_MIN, T_MAX, 12);
+    float torq = uint_to_float(data_frame->torq_int, -T_MAX, T_MAX, 12);
     
     data_frame->torq = direction * torq / ratio;
     data_frame->t_mos = (float)(data[6]);
     data_frame->t_rotor = (float)(data[7]);
 
-    float unwrapped = DM_Motor_Unwrap_Position(data_frame, data_frame->pos_raw, P_MAX - P_MIN);
+    float unwrapped = DM_Motor_Unwrap_Position(data_frame, data_frame->pos_raw, 2.0f * P_MAX);
     data_frame->pos = direction * unwrapped * ratio + data_frame->pos_offset;
     __MAP_ANGLE_TO_UNIT_CIRCLE(data_frame->pos);
 }
@@ -177,8 +198,14 @@ void DM_Motor_Frame_Disable_Protocol(DM_Motor_Handle_t *motor)
     data[7] = 0xFD;
 }
 
-void DM_Motor_Frame_Zero_Current_Protocol(DM_Motor_Handle_t *motor)
+static bool DM_Motor_Frame_Zero_Current_Protocol(DM_Motor_Handle_t *motor)
 {
+    float p_max, v_max, t_max;
+    if (!get_motor_constants(motor, &p_max, &v_max, &t_max))
+    {
+        return false;
+    }
+
     motor->can_instance->tx_header->StdId = motor->tx_id;
     motor->can_instance->tx_header->DLC = 8;
 
@@ -186,11 +213,11 @@ void DM_Motor_Frame_Zero_Current_Protocol(DM_Motor_Handle_t *motor)
 
     uint16_t pos_temp, vel_temp, kp_temp, kd_temp, torq_temp;
 
-    pos_temp = float_to_uint(0, P_MIN, P_MAX, 16);
-    vel_temp = float_to_uint(0, V_MIN, V_MAX, 12);
+    pos_temp = float_to_uint(0, -p_max, p_max, 16);
+    vel_temp = float_to_uint(0, -v_max, v_max, 12);
     kp_temp = float_to_uint(0, KP_MIN, KP_MAX, 12);
     kd_temp = float_to_uint(0, KD_MIN, KD_MAX, 12);
-    torq_temp = float_to_uint(0, T_MIN, T_MAX, 12);
+    torq_temp = float_to_uint(0, -t_max, t_max, 12);
 
     data[0] = (pos_temp >> 8);
     data[1] = pos_temp;
@@ -200,6 +227,7 @@ void DM_Motor_Frame_Zero_Current_Protocol(DM_Motor_Handle_t *motor)
     data[5] = (kd_temp >> 4);
     data[6] = ((kd_temp & 0xF) << 4) | (torq_temp >> 8);
     data[7] = torq_temp;
+    return true;
 }
 
 void DM_Motor_Disable_All()
@@ -249,62 +277,36 @@ static HAL_StatusTypeDef DM_Motor_Send_Control_Mode(DM_Motor_Handle_t *motor)
 
 void DM_Motor_Ctrl_MIT(DM_Motor_Handle_t *motor, float target_pos, float target_vel, float torq)
 {
-    uint16_t pos_temp, vel_temp, kp_temp, kd_temp, torq_temp;
-    CAN_Instance_t *motor_can_instance = motor->can_instance;
-    uint8_t *data = motor_can_instance->tx_buffer;
-    float direction = motor->stats->motor_reversal == CW_POS ? -1.0f : 1.0f;
-    float ratio = motor->stats->gear_ratio;
-    motor->target_pos = direction * (target_pos - motor->stats->pos_offset) / ratio;
-    motor->target_vel = direction * target_vel / ratio;
-    motor->torq = direction * torq * ratio;
-
-    __MAX_LIMIT(motor->target_pos, P_MIN, P_MAX);
-    __MAX_LIMIT(motor->target_vel, V_MIN, V_MAX);
-    __MAX_LIMIT(motor->torq, T_MIN, T_MAX);
-    pos_temp = float_to_uint(motor->target_pos, P_MIN, P_MAX, 16);
-    vel_temp = float_to_uint(motor->target_vel, V_MIN, V_MAX, 12);
-    kp_temp = float_to_uint(motor->kp, KP_MIN, KP_MAX, 12);
-    kd_temp = float_to_uint(motor->kd, KD_MIN, KD_MAX, 12);
-    torq_temp = float_to_uint(motor->torq, T_MIN, T_MAX, 12);
-
-    data[0] = (pos_temp >> 8);
-    data[1] = pos_temp;
-    data[2] = (vel_temp >> 4);
-    data[3] = ((vel_temp & 0xF) << 4) | (kp_temp >> 8);
-    data[4] = kp_temp;
-    data[5] = (kd_temp >> 4);
-    data[6] = ((kd_temp & 0xF) << 4) | (torq_temp >> 8);
-    data[7] = torq_temp;
-
-    // set the flag to send the data
-    motor->send_pending_flag |= DM_MOTOR_SEND_PENDING;
-    if (motor->enabled == 1 && motor->stats->state != DM_MOTOR_ENABLED)
-    {
-        motor->send_pending_flag |= DM_MOTOR_ENABLE_PENDING; // set the enable pending flag
-    }
+    DM_Motor_Ctrl_MIT_PD(motor, target_pos, target_vel, torq, motor->kp, motor->kd);
 }
 
 void DM_Motor_Ctrl_MIT_PD(DM_Motor_Handle_t *motor, float target_pos, float target_vel, float torq, float kp, float kd)
 {
+    float p_max, v_max, t_max;
+    if (!get_motor_constants(motor, &p_max, &v_max, &t_max))
+    {
+        return;
+    }
+
     uint16_t pos_temp, vel_temp, kp_temp, kd_temp, torq_temp;
     CAN_Instance_t *motor_can_instance = motor->can_instance;
     uint8_t *data = motor_can_instance->tx_buffer;
-
     float direction = motor->stats->motor_reversal == CW_POS ? -1.0f : 1.0f;
     float ratio = motor->stats->gear_ratio;
     motor->target_pos = direction * (target_pos - motor->stats->pos_offset) / ratio;
     motor->target_vel = direction * target_vel / ratio;
     motor->torq = direction * torq * ratio;
 
-    __MAX_LIMIT(motor->target_pos, P_MIN, P_MAX);
-    __MAX_LIMIT(motor->target_vel, V_MIN, V_MAX);
-    __MAX_LIMIT(motor->torq, T_MIN, T_MAX);
-
-    pos_temp = float_to_uint(motor->target_pos, P_MIN, P_MAX, 16);
-    vel_temp = float_to_uint(motor->target_vel, V_MIN, V_MAX, 12);
+    __MAX_LIMIT(motor->target_pos, -p_max, p_max);
+    __MAX_LIMIT(motor->target_vel, -v_max, v_max);
+    __MAX_LIMIT(motor->torq, -t_max, t_max);
+    __MAX_LIMIT(kp, KP_MIN, KP_MAX);
+    __MAX_LIMIT(kd, KD_MIN, KD_MAX);
+    pos_temp = float_to_uint(motor->target_pos, -p_max, p_max, 16);
+    vel_temp = float_to_uint(motor->target_vel, -v_max, v_max, 12);
     kp_temp = float_to_uint(kp, KP_MIN, KP_MAX, 12);
     kd_temp = float_to_uint(kd, KD_MIN, KD_MAX, 12);
-    torq_temp = float_to_uint(motor->torq, T_MIN, T_MAX, 12);
+    torq_temp = float_to_uint(motor->torq, -t_max, t_max, 12);
 
     data[0] = (pos_temp >> 8);
     data[1] = pos_temp;
@@ -325,13 +327,16 @@ void DM_Motor_Ctrl_MIT_PD(DM_Motor_Handle_t *motor, float target_pos, float targ
 
 void DM_Motor_Set_MIT_PD(DM_Motor_Handle_t *motor, float kp, float kd)
 {
+    __MAX_LIMIT(kp, KP_MIN, KP_MAX);
+    __MAX_LIMIT(kd, KD_MIN, KD_MAX);
     motor->kp = kp;
     motor->kd = kd;
 }
 
-DM_Motor_Handle_t *DM_Motor_Init(DM_Motor_Config_t *config)
+DM_Motor_Handle_t *DM_Motor_Init(DM_Motor_Config_t *config, DM_Motor_Type_t motor_type)
 {
     DM_Motor_Handle_t *motor = malloc(sizeof(DM_Motor_Handle_t));
+    motor->motor_type = motor_type;
     motor->can_bus = config->can_bus;
     motor->control_mode = config->control_mode;
     motor->enabled = 0;
@@ -344,8 +349,7 @@ DM_Motor_Handle_t *DM_Motor_Init(DM_Motor_Config_t *config)
     motor->target_pos = 0.0f;
     motor->torq = 0.0f;
 
-    motor->kp = config->kp;
-    motor->kd = config->kd;
+    DM_Motor_Set_MIT_PD(motor, config->kp, config->kd);
     motor->stats = calloc(sizeof(DM_Motor_Stats_t), 1);
     motor->stats->pos_offset = config->pos_offset;
     motor->stats->gear_ratio = config->gear_ratio != 0 ? config->gear_ratio : 1.0f;
@@ -363,12 +367,19 @@ DM_Motor_Handle_t *DM_Motor_Init(DM_Motor_Config_t *config)
 
 void DM_Motor_CtrlPosVel(DM_Motor_Handle_t *motor, float target_pos, float target_vel)
 {
-    uint8_t *data = motor->can_instance->tx_buffer;
-    // motor->target_pos = target_pos;
-    target_pos = (motor->stats->motor_reversal==CW_POS ? -1 : 1) * (target_pos - motor->stats->pos_offset) / motor->stats->gear_ratio;
-    motor->target_pos = target_pos;
+    float p_max, v_max, t_max;
+    if (!get_motor_constants(motor, &p_max, &v_max, &t_max))
+    {
+        return;
+    }
 
+    uint8_t *data = motor->can_instance->tx_buffer;
+    target_pos = (motor->stats->motor_reversal==CW_POS ? -1 : 1) * (target_pos - motor->stats->pos_offset) / motor->stats->gear_ratio;
     target_vel = target_vel / motor->stats->gear_ratio;
+
+    __MAX_LIMIT(target_pos, -p_max, p_max);
+    __MAX_LIMIT(target_vel, 0.0f, v_max);
+    motor->target_pos = target_pos;
     motor->target_vel = target_vel;
 
     // STM32 uses little-endian floats, matching the DaMiao POS_VEL payload.
@@ -383,11 +394,18 @@ void DM_Motor_CtrlPosVel(DM_Motor_Handle_t *motor, float target_pos, float targe
 }
 
 void DM_Motor_CtrlVel(DM_Motor_Handle_t *motor, float target_vel)
-{   
+{
+    float p_max, v_max, t_max;
+    if (!get_motor_constants(motor, &p_max, &v_max, &t_max))
+    {
+        return;
+    }
+
     CAN_Instance_t *motor_can_instance = motor->can_instance;
     uint8_t *data = motor_can_instance->tx_buffer;
     target_vel = motor->stats->motor_reversal == CCW_POS ? target_vel : -target_vel;
     target_vel /= motor->stats->gear_ratio;
+    __MAX_LIMIT(target_vel, -v_max, v_max);
     motor->target_vel = target_vel;
 
     uint8_t *vel_bytes = (uint8_t *) &target_vel;
@@ -474,8 +492,10 @@ void DM_Motor_Send()
             command.can_instance = &request;
             DM_Motor_Frame_Disable_Protocol(&command);
             CAN_Transmit(&request);
-            DM_Motor_Frame_Zero_Current_Protocol(&command);
-            CAN_Transmit(&request);
+            if (DM_Motor_Frame_Zero_Current_Protocol(&command))
+            {
+                CAN_Transmit(&request);
+            }
             // does not clear the flag, this is to ensure to keep sending so the motor is disabled
         }
     }

@@ -5,16 +5,38 @@
 #include "bsp_can.h"
 #include "motor.h"
 
-#define P_MIN -12.5f
 #define P_MAX 12.5f
-#define V_MIN -30.0f
 #define V_MAX 30.0f
+#define T_MAX 10.0f
 #define KP_MIN 0.0f
 #define KP_MAX 500.0f
 #define KD_MIN 0.0f
 #define KD_MAX 5.0f
-#define T_MIN -10.0f
-#define T_MAX 10.0f
+
+#define P_MAX_4340 30.0f
+#define V_MAX_4340 30.0f
+#define T_MAX_4340 28.0f
+#define KP_MIN_4340 0.0f
+#define KP_MAX_4340 500.0f
+#define KD_MIN_4340 0.0f
+#define KD_MAX_4340 5.0f
+
+#define P_MAX_8009 12.5f
+#define V_MAX_8009 45.0f
+#define T_MAX_8009 54.0f
+#define KP_MIN_8009 0.0f
+#define KP_MAX_8009 500.0f
+#define KD_MIN_8009 0.0f
+#define KD_MAX_8009 5.0f
+
+#define P_MAX_10010 12.5f
+#define V_MAX_10010 20.0f
+#define T_MAX_10010 200.0f
+#define KP_MIN_10010 0.0f
+#define KP_MAX_10010 500.0f
+#define KD_MIN_10010 0.0f
+#define KD_MAX_10010 5.0f
+
 
 #define DM_MOTOR_MIT (0)
 #define DM_MOTOR_POS_VEL (1)
@@ -80,9 +102,18 @@ typedef struct _DM_Motor_Config {
     float kd;
 } DM_Motor_Config_t;
 
+typedef enum _DM_Motor_Type {
+    DM_4310,
+    DM_4340,
+    DM_8009,
+    DM_10010
+} DM_Motor_Type_t;
+
 typedef struct _DM_Motor {
     /* CAN Information */
+    DM_Motor_Type_t motor_type;
     uint8_t can_bus;
+
     uint8_t control_mode;
     uint8_t enabled; // 0: disabled, 1: enabled
     uint8_t send_pending_flag; // bitwise flag, see @ref DM_MOTOR_SEND_PENDING and @ref DM_MOTOR_ENABLE_PENDING
@@ -104,13 +135,13 @@ typedef struct _DM_Motor {
 
 void DM_Motor_Disable_Motor(DM_Motor_Handle_t *motor);
 void DM_Motor_Enable_Motor(DM_Motor_Handle_t *motor);
-DM_Motor_Handle_t* DM_Motor_Init(DM_Motor_Config_t *config);
+DM_Motor_Handle_t* DM_Motor_Init(DM_Motor_Config_t *config, DM_Motor_Type_t motor_type);
 // Queues a RAM register write for DM_Motor_Send(); does not confirm motor acceptance.
 void DM_Motor_Set_Control_Mode(DM_Motor_Handle_t *motor, uint8_t control_mode);
 void DM_Motor_Ctrl_MIT(DM_Motor_Handle_t *motor, float target_pos, float target_vel, float torq);
 void DM_Motor_Ctrl_MIT_PD(DM_Motor_Handle_t *motor, float target_pos, float target_vel, float torq, float kp, float kd);
 void DM_Motor_Set_MIT_PD(DM_Motor_Handle_t *motor, float kp, float kd);
-// Raw motor position (rad) and positive speed limit (rad/s), without coordinate conversion.
+// Joint position (rad) and nonnegative joint speed limit (rad/s), converted to motor coordinates.
 // Select DM_MOTOR_POS_VEL before use; DM_Motor_Send() transmits the queued command.
 void DM_Motor_CtrlPosVel(DM_Motor_Handle_t *motor, float target_pos, float target_vel);
 void DM_Motor_CtrlVel(DM_Motor_Handle_t *motor, float target_vel);
