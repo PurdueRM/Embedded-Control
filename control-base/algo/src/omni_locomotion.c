@@ -16,7 +16,11 @@
  * @param R - the wheel radius [m]
  * @param d - the radius from the center to the wheel [m]
  * @param theta - the mounting angle of the omni wheel [rad]
+<<<<<<< HEAD
  * @param max_speed - the maximum wheel tangential speed [m/s]
+=======
+ * @param max_speed - the maximum speed of the robot [m/s]
+>>>>>>> 5bac0d30ed5c24d5a5e8e8711232ec7428d1f536
  * @param init_pose - The initial 2d x, y position and heading
  * @return omni_physical_constants_t - the physical constants of the omni drive
  */

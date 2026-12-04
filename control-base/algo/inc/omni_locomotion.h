@@ -38,6 +38,8 @@ typedef struct
 
     pose_2d_t* init_pose;
 
+    pose_2d_t* init_pose;
+
     float kinematics_matrix[4][3]; // the matrix for kinematics
 } omni_physical_constants_t;
 

@@ -338,11 +338,11 @@ void DJI_Motor_Set_Torque(DJI_Motor_Handle_t *motor_handle, float torque)
     }
     switch (motor_handle->motor_reversal)
     {
-    case CW_POS:
+    case MOTOR_REVERSAL_NORMAL:
         // normal motor, set output current as is
         motor_handle->output_current = (int16_t)current_amps;
         break;
-    case CCW_POS:
+    case MOTOR_REVERSAL_REVERSED:
         // reversed motor, set output current to negative value
         motor_handle->output_current = (int16_t)(-current_amps);
         break;
@@ -545,11 +545,9 @@ void DJI_Motor_Decode(CAN_Instance_t *can_instance)
     {
         motor->total_round++;
     }
-
     if (!motor->is_initialized) {
         motor->is_initialized = 1;
     }
-    
 #pragma message "there are some problem with total_angle_rad"
     motor->total_angle_rad = ((motor->total_round) * 2 * PI + motor->absolute_angle_rad) * motor->reduction_ratio;
 }

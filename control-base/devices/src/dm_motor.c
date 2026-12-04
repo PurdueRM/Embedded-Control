@@ -157,14 +157,10 @@ void DM_Motor_Decode(CAN_Instance_t *motor_can_instance)
  */
 void DM_Motor_Enable_Motor(DM_Motor_Handle_t *motor)
 {
-    uint8_t enable_needed = motor->enabled == 0 || motor->stats->state != DM_MOTOR_ENABLED;
     // set enable flag, this is the user intention to enable the motor, not neccessarily reflecting the motor status
     motor->enabled = 1;
     // set the flag to send the data
-    if (enable_needed)
-    {
-        motor->send_pending_flag |= DM_MOTOR_ENABLE_PENDING;
-    }
+    motor->send_pending_flag &= DM_MOTOR_ENABLE_PENDING;
     // set disable flag to 0
     motor->send_pending_flag &= ~DM_MOTOR_DISABLE_PENDING;
 }

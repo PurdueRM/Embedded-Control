@@ -5,10 +5,14 @@
 #define MAX_ANGLUAR_SPEED 6.28 // rad / s
 #define CHASSIS_WHEEL_DIAMETER (0.15f) // m
 #define CHASSIS_RADIUS (0.25f) // center to wheel, m
+<<<<<<< HEAD
 #define CHASSIS_MAX_SPEED (1.2f) // maximum wheel tangential speed without supercapacitor, m/s
 // Translation filter coefficients: 0 < alpha <= 1; larger values respond faster.
 #define CHASSIS_TRANSLATION_FILTER_ALPHA (0.008f)
 #define CHASSIS_SUPERCAP_TRANSLATION_FILTER_ALPHA (0.005f)
+=======
+#define CHASSIS_MAX_SPEED (2.0f) // m/s
+>>>>>>> 5bac0d30ed5c24d5a5e8e8711232ec7428d1f536
 #ifndef PI
 #define PI (3.14159265358979323846f)
 #endif // PI
@@ -35,4 +39,8 @@ void Chassis_Process_Target_Velocity(void);
 void Update_Omega();
 float Rescale_Omega();
 
+<<<<<<< HEAD
 #endif // CHASSIS_TASK_H
+=======
+#endif // CHASSIS_TASK_H
+>>>>>>> 5bac0d30ed5c24d5a5e8e8711232ec7428d1f536
