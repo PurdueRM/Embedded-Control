@@ -48,9 +48,11 @@ void Remote_Buffer_Process() {
 
     if (xQueueReceive(uart5_instance.msg_queue, &received_msg, failsafe_timeout) == pdTRUE) {
         if (received_msg.length != REMOTE_BUFFER_LEN) {
+            UART_Message_Release(&uart5_instance, &received_msg);
             return; 
         }
 	    memcpy(remote_buffer, (void*) received_msg.payload, REMOTE_BUFFER_LEN);
+        UART_Message_Release(&uart5_instance, &received_msg);
         Remote_t temp = { 0 };
         SBUS_TO_RC(remote_buffer, &temp);
 

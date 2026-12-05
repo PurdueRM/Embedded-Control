@@ -14,22 +14,60 @@ uint8_t g_uart_instance_count = 0;
 
 // Statically allocated buffers
 UART_Instance_t uart1_instance;
-__attribute__((section(".non_cacheable"))) UART_Packet_t uart1_rx_buffers[UART_RX_BUF_COUNT];
+__attribute__((section(".non_cacheable"))) UART1_Packet_t uart1_rx_buffers[UART_RX_BUF_COUNT];
+uint8_t uart1_payload_queue[UART_MSG_QUEUE_SIZE][UART1_PAYLOAD_LEN];
+UART_Message_t uart1_message_queue[UART_MSG_QUEUE_SIZE] = {
+    { .payload = uart1_payload_queue[0], .length = UART1_PAYLOAD_LEN },
+    { .payload = uart1_payload_queue[1], .length = UART1_PAYLOAD_LEN },
+    { .payload = uart1_payload_queue[2], .length = UART1_PAYLOAD_LEN },
+};
 
 UART_Instance_t uart2_instance; // RS458
-__attribute__((section(".non_cacheable"))) UART_Packet_t uart2_rx_buffers[UART_RX_BUF_COUNT];
+__attribute__((section(".non_cacheable"))) UART2_Packet_t uart2_rx_buffers[UART_RX_BUF_COUNT];
+uint8_t uart2_payload_queue[UART_MSG_QUEUE_SIZE][UART2_PAYLOAD_LEN];
+UART_Message_t uart2_message_queue[UART_MSG_QUEUE_SIZE] = {
+    { .payload = uart2_payload_queue[0], .length = UART2_PAYLOAD_LEN },
+    { .payload = uart2_payload_queue[1], .length = UART2_PAYLOAD_LEN },
+    { .payload = uart2_payload_queue[2], .length = UART2_PAYLOAD_LEN },
+};
 
 UART_Instance_t uart3_instance; // RS458
-__attribute__((section(".non_cacheable"))) UART_Packet_t uart3_rx_buffers[UART_RX_BUF_COUNT];
+__attribute__((section(".non_cacheable"))) UART3_Packet_t uart3_rx_buffers[UART_RX_BUF_COUNT];
+uint8_t uart3_payload_queue[UART_MSG_QUEUE_SIZE][UART3_PAYLOAD_LEN];
+UART_Message_t uart3_message_queue[UART_MSG_QUEUE_SIZE] = {
+    { .payload = uart3_payload_queue[0], .length = UART3_PAYLOAD_LEN },
+    { .payload = uart3_payload_queue[1], .length = UART3_PAYLOAD_LEN },
+    { .payload = uart3_payload_queue[2], .length = UART3_PAYLOAD_LEN },
+};
 
 UART_Instance_t uart5_instance;
-__attribute__((section(".non_cacheable"))) UART_Packet_t uart5_rx_buffers[UART_RX_BUF_COUNT];
+__attribute__((section(".non_cacheable"))) UART5_Packet_t uart5_rx_buffers[UART_RX_BUF_COUNT];
+uint8_t uart5_payload_queue[UART_MSG_QUEUE_SIZE][UART5_PAYLOAD_LEN];
+UART_Message_t uart5_message_queue[UART_MSG_QUEUE_SIZE] = {
+    { .payload = uart5_payload_queue[0], .length = UART5_PAYLOAD_LEN },
+    { .payload = uart5_payload_queue[1], .length = UART5_PAYLOAD_LEN },
+    { .payload = uart5_payload_queue[2], .length = UART5_PAYLOAD_LEN },
+};
 
 UART_Instance_t uart7_instance;
-__attribute__((section(".non_cacheable"))) UART_Packet_t uart7_rx_buffers[UART_RX_BUF_COUNT];
+__attribute__((section(".non_cacheable"))) UART7_Packet_t uart7_rx_buffers[UART_RX_BUF_COUNT];
+uint8_t uart7_payload_queue[UART_MSG_QUEUE_SIZE][UART7_PAYLOAD_LEN];
+UART_Message_t uart7_message_queue[UART_MSG_QUEUE_SIZE] = {
+    { .payload = uart7_payload_queue[0], .length = UART7_PAYLOAD_LEN },
+    { .payload = uart7_payload_queue[1], .length = UART7_PAYLOAD_LEN },
+    { .payload = uart7_payload_queue[2], .length = UART7_PAYLOAD_LEN },
+};
 
 UART_Instance_t uart10_instance;
-__attribute__((section(".non_cacheable"))) UART_Packet_t uart10_rx_buffers[UART_RX_BUF_COUNT];
+__attribute__((section(".non_cacheable"))) UART10_Packet_t uart10_rx_buffers[UART_RX_BUF_COUNT];
+
+_Static_assert(UART_MSG_QUEUE_SIZE == 3, "Update UART message initializers when changing queue depth");
+uint8_t uart10_payload_queue[UART_MSG_QUEUE_SIZE][UART10_PAYLOAD_LEN];
+UART_Message_t uart10_message_queue[UART_MSG_QUEUE_SIZE] = {
+    { .payload = uart10_payload_queue[0], .length = UART10_PAYLOAD_LEN },
+    { .payload = uart10_payload_queue[1], .length = UART10_PAYLOAD_LEN },
+    { .payload = uart10_payload_queue[2], .length = UART10_PAYLOAD_LEN },
+};
 
 /** 
  * @brief Find registered UART instance
@@ -43,6 +81,41 @@ static UART_Instance_t* get_uart_instance(UART_HandleTypeDef *huart) {
         }
     }
     return NULL;
+}
+
+static UART_Message_t* get_uart_message_instance(UART_Instance_t *instance, size_t *packet_stride) {
+    if (instance == NULL || instance->uart_handle == NULL) {
+        return NULL;
+    }
+
+    switch ((uintptr_t)instance->uart_handle->Instance) {
+    case USART1_BASE:
+        if (instance != &uart1_instance) return NULL;
+        *packet_stride = sizeof(UART1_Packet_t);
+        return uart1_message_queue;
+    case USART2_BASE:
+        if (instance != &uart2_instance) return NULL;
+        *packet_stride = sizeof(UART2_Packet_t);
+        return uart2_message_queue;
+    case USART3_BASE:
+        if (instance != &uart3_instance) return NULL;
+        *packet_stride = sizeof(UART3_Packet_t);
+        return uart3_message_queue;
+    case UART5_BASE:
+        if (instance != &uart5_instance) return NULL;
+        *packet_stride = sizeof(UART5_Packet_t);
+        return uart5_message_queue;
+    case UART7_BASE:
+        if (instance != &uart7_instance) return NULL;
+        *packet_stride = sizeof(UART7_Packet_t);
+        return uart7_message_queue;
+    case USART10_BASE:
+        if (instance != &uart10_instance) return NULL;
+        *packet_stride = sizeof(UART10_Packet_t);
+        return uart10_message_queue;
+    default:
+        return NULL;
+    }
 }
 
 static bool start_rx(UART_Instance_t *instance) {
@@ -71,20 +144,26 @@ static bool start_rx(UART_Instance_t *instance) {
  * @note This UART implementation only handles fixed-length packets 
 */
 uint8_t UART_Register(UART_Instance_t *uart_instance, UART_HandleTypeDef *huart, uint8_t *rx_buffer_block, uint16_t rx_buffer_size) {
-    if (g_uart_instance_count >= UART_INSTANCE_MAX || uart_instance == NULL || rx_buffer_block == NULL || rx_buffer_size == 0) { // Overflow protection
+    if (g_uart_instance_count >= UART_INSTANCE_MAX || uart_instance == NULL || huart == NULL ||
+        rx_buffer_block == NULL || rx_buffer_size == 0) {
         return false; 
     }
 
     // Initialize state
     memset(uart_instance, 0, sizeof(UART_Instance_t));
     uart_instance->uart_handle = huart;
+    size_t packet_stride = 0;
+    uart_instance->message_slots = get_uart_message_instance(uart_instance, &packet_stride);
+    if (uart_instance->message_slots == NULL || rx_buffer_size > uart_instance->message_slots[0].length) {
+        return false;
+    }
     uart_instance->rx_buffer_size = rx_buffer_size;
     uart_instance->active_buffer_index = 0;
     uart_instance->read_ptr = 0;
 
     // Split up buffer block into pointer array
     for (int i = 0; i < UART_RX_BUF_COUNT; i++) {
-        uart_instance->rx_buffers[i] = rx_buffer_block + (i * sizeof(UART_Packet_t));
+        uart_instance->rx_buffers[i] = rx_buffer_block + (i * packet_stride);
     }
 
     // Create FreeRTOS rx message queue
@@ -116,7 +195,7 @@ uint8_t UART_Register(UART_Instance_t *uart_instance, UART_HandleTypeDef *huart,
     // Store the instance in order to iterate through all instances when rx iterrupt is triggered
     g_uart_instances[g_uart_instance_count++] = uart_instance;
 
-    // starts DMA on buffer 0
+    // Start DMA on buffer 0; do not report registration success if RX cannot start.
     if (!start_rx(uart_instance)) {
         g_uart_instance_count--;
         uart_instance->is_initialized = 0;
@@ -126,6 +205,7 @@ uint8_t UART_Register(UART_Instance_t *uart_instance, UART_HandleTypeDef *huart,
         vSemaphoreDelete(uart_instance->tx_mutex);
 
         memset(uart_instance, 0, sizeof(UART_Instance_t));
+        return false;
     }
 
     return true;
@@ -161,28 +241,44 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
     instance->active_buffer_index = (instance->active_buffer_index + 1) % UART_RX_BUF_COUNT;
 
     // Restart DMA into new buffer, keeps reading data while ISR is running
-    HAL_UARTEx_ReceiveToIdle_DMA(
-        huart, 
-        instance->rx_buffers[instance->active_buffer_index], 
-        instance->rx_buffer_size
-    );
-    __HAL_DMA_DISABLE_IT(huart->hdmarx, DMA_IT_HT);
+    start_rx(instance);
 
     if (Size != instance->rx_buffer_size || xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED) {
         return;
     }
 
-    // Create message
-    UART_Message_t msg; // <------------------------------------------------------------------------ What?
-    memcpy(msg.payload, instance->rx_buffers[finished_buffer_index], Size);
-    msg.length = instance->rx_buffer_size;
-
-    // Send message
+    // Queue a descriptor for a reserved static payload slot, not a DMA buffer.
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-    xQueueSendFromISR(instance->msg_queue, &msg, &xHigherPriorityTaskWoken);
+    for (uint8_t i = 0; i < UART_MSG_QUEUE_SIZE; i++) {
+        if (instance->slot_in_use[i] == 0) {
+            instance->slot_in_use[i] = 1;
+            UART_Message_t *msg = &instance->message_slots[i];
+            memcpy(msg->payload, instance->rx_buffers[finished_buffer_index], Size);
+            msg->length = Size;
+            if (xQueueSendFromISR(instance->msg_queue, msg, &xHigherPriorityTaskWoken) != pdPASS) {
+                instance->slot_in_use[i] = 0;
+            }
+            break;
+        }
+    }
 
     // Force a context switch if a higher priority task was unblocked
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+}
+
+void UART_Message_Release(UART_Instance_t *instance, const UART_Message_t *message) {
+    if (instance == NULL || instance->message_slots == NULL || message == NULL) {
+        return;
+    }
+
+    for (uint8_t i = 0; i < UART_MSG_QUEUE_SIZE; i++) {
+        if (message->payload == instance->message_slots[i].payload) {
+            taskENTER_CRITICAL();
+            instance->slot_in_use[i] = 0;
+            taskEXIT_CRITICAL();
+            return;
+        }
+    }
 }
 
 /**
@@ -297,12 +393,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
     instance->read_ptr = 0;
 
     // Restart DMA
-    HAL_UARTEx_ReceiveToIdle_DMA(
-        huart, 
-        instance->rx_buffers[instance->active_buffer_index], 
-        instance->rx_buffer_size
-    );
-    __HAL_DMA_DISABLE_IT(huart->hdmarx, DMA_IT_HT);
+    start_rx(instance);
 
 }
 

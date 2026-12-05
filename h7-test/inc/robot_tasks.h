@@ -230,7 +230,9 @@ void Robot_Tasks_Remote(void *argument) {
     portTickType xLastWakeTime;
     xLastWakeTime = xTaskGetTickCount();
     const TickType_t TimeIncrement = pdMS_TO_TICKS(1);
-    UART_Register(&uart5_instance, &huart5, (uint8_t*) uart5_rx_buffers, 25);
+    if (!UART_Register(&uart5_instance, &huart5, (uint8_t*) uart5_rx_buffers, CONTROLLER_BUFFER_LEN)) {
+        Error_Handler();
+    }
     while (1)
     {
         Controller_Buffer_Process(); // TODO: Change this to one in robot.c

@@ -15,9 +15,9 @@
 #define CONTROLLER_BUFFER_LEN (25)
 
 typedef enum Fs_Switch {
-    FsUP=3,
-    FsMID=2,
-    FsDOWN=1,
+    FsUP=240,
+    FsMID=0,
+    FsDOWN=15,
 } Fs_Switch_t;
 
 typedef struct Fs_Joystick {

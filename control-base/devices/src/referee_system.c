@@ -91,10 +91,13 @@ void Referee_Buffer_Process() {
     const TickType_t failsafe_timeout = pdMS_TO_TICKS(20);
 
     if (xQueueReceive(g_referee_uart->msg_queue, &received_msg, failsafe_timeout) == pdTRUE) {
-        if (received_msg.length != REFEREE_BUFFER_LEN) {
+        if (received_msg.length != REFEREE_BUFFER_LEN ||
+            received_msg.length > g_referee_uart->rx_buffer_size) {
+            UART_Message_Release(g_referee_uart, &received_msg);
             return;
         }
-        memcpy(Referee_System.Buffer, (void *) received_msg.payload, REFEREE_BUFFER_LEN);
+        memcpy(Referee_System.Buffer, received_msg.payload, received_msg.length);
+        UART_Message_Release(g_referee_uart, &received_msg);
     }
     else {
         Referee_System.Online_Flag = 0;

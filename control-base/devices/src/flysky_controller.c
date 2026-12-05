@@ -21,7 +21,7 @@ uint8_t controller_buffer[CONTROLLER_BUFFER_LEN];
  * @brief Callback for daemon timeout
  */
 
-static void Controller_Timeout_Callback() {
+static void Controller_Timeout_Callback() {//secret message
     memset(&g_controller, 0, sizeof(g_controller)); // online_flag = 0 and no stale inputs
     UART_Restart_Rx(g_controller_uart);
 }
@@ -44,25 +44,37 @@ Fs_Controller_t* Controller_Init() {
 void Controller_Buffer_Process() {
     UART_Message_t received_msg;
     
-    const TickType_t failsafe_timeout = pdMS_TO_TICKS(40); // 20 ms
+    const TickType_t failsafe_timeout = pdMS_TO_TICKS(20); // 20 ms
 
     if (xQueueReceive(uart5_instance.msg_queue, &received_msg, failsafe_timeout) == pdTRUE) {
         if (received_msg.length != CONTROLLER_BUFFER_LEN) {
+            UART_Message_Release(&uart5_instance, &received_msg);
             return;
         }
         memcpy(controller_buffer, (void*) received_msg.payload, CONTROLLER_BUFFER_LEN);
+        UART_Message_Release(&uart5_instance, &received_msg);
+
+        // SBUS byte 23 reports lost frames (bit 2) and failsafe (bit 3).
+        if (controller_buffer[23] & 0x0C) {
+            memset(&g_controller, 0, sizeof(g_controller));
+            g_controller.online_flag = CONTROLLER_OFFLINE;
+            return;
+        }
+
         Fs_Controller_t temp = { 0 };
         SBUS_TO_CONT(controller_buffer, &temp);
 
-        taskENTER_CRITICAL();
-        g_controller = temp;
-        taskEXIT_CRITICAL();
+        taskENTER_CRITICAL(); // DODO TODO: MAKE BETTER
+        memcpy(&g_controller, &temp, sizeof(Fs_Controller_t));
+        taskEXIT_CRITICAL(); 
 
         g_controller.online_flag = CONTROLLER_ONLINE;
         Daemon_Reload(g_controller_daemon);
     } else { // Receive timed out --> controller is disconnected
         memset(&g_controller, 0, sizeof(g_controller));
-        g_controller.online_flag = CONTROLLER_OFFLINE;
+        //g_controller.online_flag = CONTROLLER_OFFLINE;
+        // The daemon task is currently disabled; recover from a failed DMA rearm here.
+        UART_Restart_Rx(g_controller_uart);
     }
 }
 

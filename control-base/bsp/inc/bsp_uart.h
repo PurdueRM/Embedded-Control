@@ -14,6 +14,13 @@
 #define UART_RX_BUF_COUNT (2)
 #define UART_MSG_QUEUE_SIZE (3)
 
+#define UART1_PAYLOAD_LEN (273)
+#define UART2_PAYLOAD_LEN (25)
+#define UART3_PAYLOAD_LEN (25)
+#define UART5_PAYLOAD_LEN (25)
+#define UART7_PAYLOAD_LEN (25)
+#define UART10_PAYLOAD_LEN (25)
+
 typedef struct {
     volatile uint32_t last_error_code;     // Stores the raw HAL error bitmask
     volatile uint32_t total_errors;        // Total number of times the callback fired
@@ -29,13 +36,21 @@ typedef struct {
 
 // Message to be sent through FreeRTOS Queue
 typedef struct {
-    uint8_t *payload;
+    uint8_t* payload;
     uint16_t length;
 } UART_Message_t;
 
-typedef struct {
-    uint8_t data[25];
-} __attribute__((aligned(32))) UART_Packet_t;
+// Each DMA packet has its UART's capacity and a 32-byte-aligned stride.
+#define UART_PACKET_TYPE(name, length) \
+    typedef struct { uint8_t data[length]; } __attribute__((aligned(32))) name
+
+UART_PACKET_TYPE(UART1_Packet_t, UART1_PAYLOAD_LEN);
+UART_PACKET_TYPE(UART2_Packet_t, UART2_PAYLOAD_LEN);
+UART_PACKET_TYPE(UART3_Packet_t, UART3_PAYLOAD_LEN);
+UART_PACKET_TYPE(UART5_Packet_t, UART5_PAYLOAD_LEN);
+UART_PACKET_TYPE(UART7_Packet_t, UART7_PAYLOAD_LEN);
+UART_PACKET_TYPE(UART10_Packet_t, UART10_PAYLOAD_LEN);
+#undef UART_PACKET_TYPE
 
 typedef struct _UART_Instance
 {
@@ -47,6 +62,8 @@ typedef struct _UART_Instance
     // FreeRTOS
     QueueHandle_t msg_queue;
     StaticQueue_t queue_cb; // Holds queue state
+    UART_Message_t *message_slots;
+    volatile uint8_t slot_in_use[UART_MSG_QUEUE_SIZE];
 
     // TX synchronization
     SemaphoreHandle_t tx_complete_sem;
@@ -69,25 +86,39 @@ uint8_t UART_Transmit(UART_Instance_t *instance, uint8_t *tx_buffer, uint16_t tx
 
 uint8_t UART_Restart_Rx(UART_Instance_t *uart_instance);
 
-/* Statically Allocated UART buffers */
+// Release a received message's static payload slot after it has been copied/processed.
+void UART_Message_Release(UART_Instance_t *uart_instance, const UART_Message_t *message);
+
+/* Statically Allocated UART buffers and message queues */
 
 extern UART_Instance_t uart1_instance;
-extern UART_Packet_t uart1_rx_buffers[UART_RX_BUF_COUNT];
+extern UART1_Packet_t uart1_rx_buffers[UART_RX_BUF_COUNT];
+extern uint8_t uart1_payload_queue[UART_MSG_QUEUE_SIZE][UART1_PAYLOAD_LEN];
+extern UART_Message_t uart1_message_queue[UART_MSG_QUEUE_SIZE];
 
 extern UART_Instance_t uart2_instance; // RS458
-extern UART_Packet_t uart2_rx_buffers[UART_RX_BUF_COUNT];
+extern UART2_Packet_t uart2_rx_buffers[UART_RX_BUF_COUNT];
+extern uint8_t uart2_payload_queue[UART_MSG_QUEUE_SIZE][UART2_PAYLOAD_LEN];
+extern UART_Message_t uart2_message_queue[UART_MSG_QUEUE_SIZE];
 
 extern UART_Instance_t uart3_instance; // RS458
-extern UART_Packet_t uart3_rx_buffers[UART_RX_BUF_COUNT];
+extern UART3_Packet_t uart3_rx_buffers[UART_RX_BUF_COUNT];
+extern uint8_t uart3_payload_queue[UART_MSG_QUEUE_SIZE][UART3_PAYLOAD_LEN];
+extern UART_Message_t uart3_message_queue[UART_MSG_QUEUE_SIZE];
 
 extern UART_Instance_t uart5_instance;
-extern UART_Packet_t uart5_rx_buffers[UART_RX_BUF_COUNT];
+extern UART5_Packet_t uart5_rx_buffers[UART_RX_BUF_COUNT];
+extern uint8_t uart5_payload_queue[UART_MSG_QUEUE_SIZE][UART5_PAYLOAD_LEN];
+extern UART_Message_t uart5_message_queue[UART_MSG_QUEUE_SIZE];
 
 extern UART_Instance_t uart7_instance;
-extern UART_Packet_t uart7_rx_buffers[UART_RX_BUF_COUNT];
+extern UART7_Packet_t uart7_rx_buffers[UART_RX_BUF_COUNT];
+extern uint8_t uart7_payload_queue[UART_MSG_QUEUE_SIZE][UART7_PAYLOAD_LEN];
+extern UART_Message_t uart7_message_queue[UART_MSG_QUEUE_SIZE];
 
 extern UART_Instance_t uart10_instance;
-extern UART_Packet_t uart10_rx_buffers[UART_RX_BUF_COUNT];
-
+extern UART10_Packet_t uart10_rx_buffers[UART_RX_BUF_COUNT];
+extern uint8_t uart10_payload_queue[UART_MSG_QUEUE_SIZE][UART10_PAYLOAD_LEN];
+extern UART_Message_t uart10_message_queue[UART_MSG_QUEUE_SIZE];
 
 #endif // BSP_UART_H
